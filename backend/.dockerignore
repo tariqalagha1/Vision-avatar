@@ -1,0 +1,31 @@
+# VCS
+.git
+.gitignore
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# Tooling caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime data
+storage/
+*.log
+
+# Local env files
+.env
+
+# Build artifacts
+build/
+dist/

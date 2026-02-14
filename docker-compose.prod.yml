@@ -1,0 +1,168 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: vision-postgres-prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-visionavatar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-visionavatar_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - duix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-visionavatar}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for Celery
+  redis:
+    image: redis:7-alpine
+    container_name: vision-redis-prod
+    volumes:
+      - redis_data:/data
+    networks:
+      - duix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vision-backend-prod
+    env_file:
+      - ./backend/.env.prod
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-visionavatar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-visionavatar_db}
+      - DATABASE_URL_SYNC=postgresql+psycopg2://${POSTGRES_USER:-visionavatar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-visionavatar_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    volumes:
+      - backend_storage:/app/storage
+      - ./backend/app:/app/app:ro
+    networks:
+      - duix-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+
+  # Celery Worker for background tasks
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vision-celery-worker-prod
+    env_file:
+      - ./backend/.env.prod
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-visionavatar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-visionavatar_db}
+      - DATABASE_URL_SYNC=postgresql+psycopg2://${POSTGRES_USER:-visionavatar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-visionavatar_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    volumes:
+      - backend_storage:/app/storage
+      - ./backend/app:/app/app:ro
+    networks:
+      - duix-network
+    depends_on:
+      - postgres
+      - redis
+      - backend
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2
+
+  # Celery Beat (optional - for scheduled tasks)
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vision-celery-beat-prod
+    env_file:
+      - ./backend/.env.prod
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    networks:
+      - duix-network
+    depends_on:
+      - redis
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app beat --loglevel=info
+
+  # Frontend (production build)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-/api/v1}
+    container_name: vision-frontend-prod
+    networks:
+      - duix-network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: vision-nginx-prod
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - backend_storage:/usr/share/nginx/storage:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - duix-network
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+  # Celery Flower (monitoring - optional)
+  flower:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vision-flower-prod
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    ports:
+      - "5555:5555"
+    networks:
+      - duix-network
+    depends_on:
+      - redis
+      - celery-worker
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app flower --port=5555
+
+networks:
+  vision-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_storage:
+  nginx_logs:

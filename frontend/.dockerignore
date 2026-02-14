@@ -1,0 +1,23 @@
+# VCS
+.git
+.gitignore
+
+# Node artifacts
+node_modules/
+dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Tooling caches
+.cache/
+.vite/
+.eslintcache
+
+# OS / editor noise
+.DS_Store
+
+# Local env overrides
+.env.local
+.env.*.local

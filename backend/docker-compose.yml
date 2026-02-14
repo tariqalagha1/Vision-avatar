@@ -1,0 +1,189 @@
+version: "3.8"
+
+networks:
+  duix_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  storage_data:
+
+services:
+  # ============================================================
+  # Infrastructure Services
+  # ============================================================
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: duix-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: duix
+      POSTGRES_PASSWORD: duix_password
+      POSTGRES_DB: duix_avatar
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - duix_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duix -d duix_avatar"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: duix-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - duix_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================
+  # Application Services
+  # ============================================================
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: duix-backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://duix:duix_password@postgres:5432/duix_avatar
+      - DATABASE_URL_SYNC=postgresql+psycopg2://duix:duix_password@postgres:5432/duix_avatar
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - F2F_SERVICE_URL=http://duix-avatar-gen-video:8383/easy
+      - TTS_SERVICE_URL=http://duix-avatar-tts:8080
+      - STORAGE_TYPE=local
+      - STORAGE_LOCAL_PATH=/app/storage
+      - DEBUG=true
+      - SECRET_KEY=change-me-in-production
+      - JWT_SECRET_KEY=change-me-jwt-in-production
+      - CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+    volumes:
+      - storage_data:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - duix_network
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: duix-celery-worker
+    restart: always
+    command: celery -A app.tasks.celery_app worker --loglevel=info --queues=gpu --concurrency=1
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://duix:duix_password@postgres:5432/duix_avatar
+      - DATABASE_URL_SYNC=postgresql+psycopg2://duix:duix_password@postgres:5432/duix_avatar
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - F2F_SERVICE_URL=http://duix-avatar-gen-video:8383/easy
+      - TTS_SERVICE_URL=http://duix-avatar-tts:8080
+      - STORAGE_TYPE=local
+      - STORAGE_LOCAL_PATH=/app/storage
+    volumes:
+      - storage_data:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - duix_network
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: duix-frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - duix_network
+
+  # ============================================================
+  # GPU Services (existing — unchanged from original project)
+  # ============================================================
+
+  duix-avatar-tts:
+    image: guiji2025/fish-speech-ziming
+    container_name: duix-avatar-tts
+    restart: always
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility,video,display
+    ports:
+      - "18180:8080"
+    volumes:
+      - storage_data:/code/data
+    command: /bin/bash -c "/opt/conda/envs/python310/bin/python3 tools/api_server.py --listen 0.0.0.0:8080"
+    networks:
+      - duix_network
+
+  duix-avatar-asr:
+    image: guiji2025/fun-asr
+    container_name: duix-avatar-asr
+    restart: always
+    runtime: nvidia
+    privileged: true
+    working_dir: /workspace/FunASR/runtime
+    ports:
+      - "10095:10095"
+    command: sh /run.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - duix_network
+
+  duix-avatar-gen-video:
+    image: guiji2025/duix.avatar
+    container_name: duix-avatar-gen-video
+    restart: always
+    runtime: nvidia
+    privileged: true
+    volumes:
+      - storage_data:/code/data
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+    shm_size: "8g"
+    ports:
+      - "8383:8383"
+    command: python /code/app_local.py
+    networks:
+      - duix_network

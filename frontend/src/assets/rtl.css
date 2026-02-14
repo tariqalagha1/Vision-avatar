@@ -1,0 +1,110 @@
+/**
+ * RTL (Right-to-Left) support for Arabic language.
+ * Applied when html[dir="rtl"] is set.
+ */
+
+/* Global RTL overrides */
+[dir="rtl"] body {
+  text-align: right;
+}
+
+/* Flip margins and paddings for RTL */
+[dir="rtl"] .content-box .router-content-box {
+  margin-left: 0 !important;
+  margin-right: 76px;
+}
+
+/* Header RTL */
+[dir="rtl"] .header {
+  direction: rtl;
+}
+
+[dir="rtl"] .header-right {
+  flex-direction: row-reverse;
+}
+
+/* Menu/Sidebar RTL */
+[dir="rtl"] .menu-box {
+  left: auto;
+  right: 0;
+}
+
+/* Banner RTL */
+[dir="rtl"] .banner-content-box {
+  direction: rtl;
+}
+
+[dir="rtl"] .banner-left .left-text .title-box {
+  padding: 32px 32px 0px 0px;
+}
+
+[dir="rtl"] .banner-right .title-box {
+  padding: 32px 32px 0px 0px;
+}
+
+/* Tab RTL */
+[dir="rtl"] .tab-box {
+  direction: rtl;
+}
+
+[dir="rtl"] .tab-box li {
+  margin-right: 0;
+  margin-left: 34px;
+}
+
+/* Form items RTL */
+[dir="rtl"] .form-item {
+  direction: rtl;
+}
+
+/* Login/Register RTL */
+[dir="rtl"] .login-container,
+[dir="rtl"] .register-container {
+  direction: rtl;
+}
+
+[dir="rtl"] .login-footer a,
+[dir="rtl"] .register-footer a {
+  margin-left: 0;
+  margin-right: 4px;
+}
+
+/* Video edit RTL */
+[dir="rtl"] .layout-content .content-row {
+  direction: rtl;
+}
+
+/* Pagination RTL */
+[dir="rtl"] .pagination .t-pagination__total {
+  text-align: left;
+  margin-right: 0;
+  margin-left: 10px;
+}
+
+/* Dropdown RTL */
+[dir="rtl"] .language-switch-box {
+  direction: rtl;
+}
+
+/* Empty state RTL */
+[dir="rtl"] .empty-box {
+  direction: rtl;
+}
+
+/* TDesign component RTL overrides */
+[dir="rtl"] .t-input {
+  text-align: right;
+}
+
+[dir="rtl"] .t-form__label {
+  text-align: right;
+}
+
+[dir="rtl"] .t-dialog__header {
+  text-align: right;
+}
+
+[dir="rtl"] .t-dialog__close {
+  left: 16px;
+  right: auto;
+}
