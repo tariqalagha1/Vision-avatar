@@ -92,10 +92,18 @@ export function saveContext(key, val) {
 // Voice APIs (replaces window.electron.ipcRenderer.invoke('voice/...'))
 // ============================================================
 
-export function audition(voiceId, text) {
-  return http.post('/voices/audition', { voice_id: voiceId, text }, {
+export function audition(voiceId, text, externalVoiceId = null) {
+  return http.post('/voices/audition', {
+    voice_id: voiceId,
+    text,
+    external_voice_id: externalVoiceId
+  }, {
     responseType: 'blob',
   })
+}
+
+export function elevenLabsVoices() {
+  return http.get('/voices/elevenlabs').then(res => res.voices)
 }
 
 // ============================================================

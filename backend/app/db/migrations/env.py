@@ -9,6 +9,8 @@ from alembic import context
 
 from app.core.config import settings
 from app.db.base import Base
+# Import all models here so Alembic can see them
+import app.db.models  # noqa
 
 config = context.config
 

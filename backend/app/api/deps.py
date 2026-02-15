@@ -2,14 +2,15 @@
 API dependency injection — authentication, database session, etc.
 """
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.db.session import get_db
 from app.core.security import decode_token
-from app.models.user import User
+from app.core.config import settings
+from app.db.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -66,3 +67,16 @@ async def get_current_superuser(
             detail="Not enough permissions",
         )
     return current_user
+
+
+async def verify_worker_token(x_worker_token: str = Header(...)):
+    """
+    Validate worker authentication token.
+    Workers must include X-Worker-Token header matching WORKER_SHARED_SECRET.
+    """
+    if x_worker_token != settings.WORKER_SHARED_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid worker token",
+        )
+    return x_worker_token

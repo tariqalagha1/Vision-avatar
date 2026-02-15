@@ -19,6 +19,9 @@ class StorageBackend:
     async def upload(self, file: BinaryIO, filename: str, folder: str = "") -> str:
         raise NotImplementedError
 
+    async def upload_file(self, local_path: str, filename: str, folder: str = "") -> str:
+        raise NotImplementedError
+
     async def download(self, path: str) -> bytes:
         raise NotImplementedError
 
@@ -49,6 +52,11 @@ class LocalStorage(StorageBackend):
 
         logger.debug(f"File uploaded to local storage: {relative_path}")
         return relative_path
+
+    async def upload_file(self, local_path: str, filename: str, folder: str = "") -> str:
+        """Upload a file from local path to local storage. Returns the relative path."""
+        with open(local_path, "rb") as f:
+            return await self.upload(f, filename, folder)
 
     async def upload_bytes(self, data: bytes, filename: str, folder: str = "") -> str:
         """Upload bytes to local storage. Returns the relative path."""
@@ -120,6 +128,11 @@ class S3Storage(StorageBackend):
         logger.debug(f"File uploaded to S3: {key}")
         return key
 
+    async def upload_file(self, local_path: str, filename: str, folder: str = "") -> str:
+        """Upload a file from local path to S3. Returns the object key."""
+        with open(local_path, "rb") as f:
+            return await self.upload(f, filename, folder)
+
     async def upload_bytes(self, data: bytes, filename: str, folder: str = "") -> str:
         """Upload bytes to S3. Returns the object key."""
         unique_name = f"{uuid.uuid4().hex}_{filename}"
@@ -150,7 +163,8 @@ class S3Storage(StorageBackend):
 
 def get_storage() -> StorageBackend:
     """Factory function to get the configured storage backend."""
-    if settings.STORAGE_TYPE == "s3":
+    mode = os.environ.get("STORAGE_MODE", settings.STORAGE_TYPE).lower()
+    if mode == "s3" or settings.STORAGE_TYPE == "s3":
         return S3Storage()
     return LocalStorage(settings.STORAGE_LOCAL_PATH)
 

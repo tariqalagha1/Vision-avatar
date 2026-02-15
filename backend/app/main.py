@@ -14,12 +14,14 @@ from app.db.session import engine
 from app.db.base import Base
 
 # Import all models so they register with Base.metadata (required for create_all and Alembic)
-import app.models.user  # noqa: F401
-import app.models.avatar_model  # noqa: F401
-import app.models.video  # noqa: F401
-import app.models.voice  # noqa: F401
+import app.db.models.user  # noqa: F401
+import app.db.models.avatar_model  # noqa: F401
+import app.db.models.video  # noqa: F401
+import app.db.models.voice  # noqa: F401
+import app.db.models.worker  # noqa: F401
+import app.db.models.compatibility  # noqa: F401
 
-from app.api.v1.router import api_router
+from app.api.router import api_router
 
 
 @asynccontextmanager
@@ -33,7 +35,38 @@ async def lifespan(app: FastAPI):
             await conn.run_sync(Base.metadata.create_all)
         logger.info("Database tables created (DEBUG mode)")
 
+    # ────────────────────────────────────────────────────────
+    # Background Task: Worker Recovery
+    # ────────────────────────────────────────────────────────
+    async def run_recovery_loop():
+        """Periodic task to recover stale jobs."""
+        from app.db.session import AsyncSessionLocal
+        from app.services.job_recovery import JobRecoveryService
+        import asyncio
+
+        logger.info("Recovery: Background task started")
+        while True:
+            try:
+                # Use a specific session for background work
+                async with AsyncSessionLocal() as db:
+                    await JobRecoveryService.recover_stale_jobs(db)
+            except Exception as e:
+                logger.error(f"Recovery: Loop error: {e}")
+            
+            # Sleep for 10s (adjust as needed)
+            await asyncio.sleep(10)
+
+    import asyncio
+    recovery_task = asyncio.create_task(run_recovery_loop())
+
     yield
+
+    logger.info("Recovery: Stopping background task...")
+    recovery_task.cancel()
+    try:
+        await recovery_task
+    except asyncio.CancelledError:
+        pass
 
     logger.info("Shutting down Vision Avatar SaaS backend...")
     await engine.dispose()

@@ -188,21 +188,25 @@ const action = {
     if (select.uploaded?.audioUrl) {
       sumitAudio.audio_path = select.uploaded.audioUrl
     } else {
-      sumitAudio.voice_id = select.speaker.voice_id
+      if (select.speaker.is_external) {
+        sumitAudio.external_voice_id = select.speaker.voice_id
+      } else {
+        sumitAudio.voice_id = select.speaker.voice_id
+      }
     }
 
-    const saveId = await saveVideo({
+    const result = await saveVideo({
       id: video.id,
       model_id: select.model.id,
       name: video.name,
       text_content: select.text,
       ...sumitAudio
     })
-    return video.id || saveId
+    return video.id || result.id
   },
   async make(videoId) {
-    const makeId = await makeVideo(videoId)
-    return makeId == videoId
+    const result = await makeVideo(videoId)
+    return result.id == videoId
   }
 }
 

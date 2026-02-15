@@ -223,7 +223,7 @@ export const commonEn = {
     videoContentText: 'Please enter the text content',
     selectModelsTextError: 'Please customize or select a model first',
     VideoTextError: 'Please enter the video name',
-    VideoCopywritingTextError: 'Please enter the video copy',
+    VideoCopywritingTextError: 'Please enter the text content',
     videoSynthesisTextError: 'Video Create failed, please try again later',
     initEditVideoPageFailed: 'Failed to initialize video editing page, please try again later'
   },

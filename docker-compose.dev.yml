@@ -14,7 +14,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U visionavatar"]
+      test: [ "CMD-SHELL", "pg_isready -U visionavatar" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -28,10 +28,38 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # MinIO for S3 Storage
+  minio:
+    image: minio/minio
+    container_name: vision-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # Create MinIO Buckets
+  createbuckets:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c " /usr/bin/mc config host add myminio http://minio:9000 minioadmin minioadmin; /usr/bin/mc mb myminio/vision-avatar-storage; /usr/bin/mc anonymous set download myminio/vision-avatar-storage; exit 0; "
 
   # Backend API
   backend:
@@ -46,9 +74,14 @@ services:
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - DEBUG=true
-      - STORAGE_TYPE=local
-      - STORAGE_LOCAL_PATH=/app/storage
+      - STORAGE_TYPE=s3
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_ACCESS_KEY=minioadmin
+      - S3_SECRET_KEY=minioadmin
+      - S3_BUCKET_NAME=vision-avatar-storage
       - CORS_ORIGINS=["http://localhost:5173","http://localhost:3000","http://localhost:8080"]
+      - F2F_SERVICE_URL=http://host.docker.internal:8383/easy
+      - TTS_SERVICE_URL=http://host.docker.internal:18180
     ports:
       - "8000:8000"
     volumes:
@@ -58,6 +91,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
@@ -73,8 +108,14 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - STORAGE_TYPE=local
-      - STORAGE_LOCAL_PATH=/app/storage
+      - STORAGE_TYPE=s3
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_ACCESS_KEY=minioadmin
+      - S3_SECRET_KEY=minioadmin
+      - S3_BUCKET_NAME=vision-avatar-storage
+      - F2F_SERVICE_URL=http://host.docker.internal:8383/easy
+      - TTS_SERVICE_URL=http://host.docker.internal:18180
+      - DEBUG=true
     volumes:
       - ./backend:/app
       - backend_storage:/app/storage
@@ -82,7 +123,29 @@ services:
       - postgres
       - redis
       - backend
-    command: celery -A app.tasks.celery_app worker --loglevel=info
+      - minio
+    command: celery -A app.workers.celery_app worker --loglevel=info
+
+  # Celery Beat for periodic tasks
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vision-celery-beat
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://visionavatar:visionavatar_password@postgres:5432/visionavatar_db
+      - DATABASE_URL_SYNC=postgresql+psycopg2://visionavatar:visionavatar_password@postgres:5432/visionavatar_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - DEBUG=true
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - postgres
+      - redis
+      - backend
+    command: celery -A app.workers.celery_app beat --loglevel=info
 
   # Frontend Development Server
   frontend:
@@ -118,3 +181,4 @@ volumes:
   postgres_data:
   redis_data:
   backend_storage:
+  minio_data:

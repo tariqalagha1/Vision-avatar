@@ -63,7 +63,13 @@ const action = {
     }
     state.textToAudioLoading = true
     try {
-      const auditionUrl = await audition(speaker.voice_id, text)
+      const isExternal = speaker.is_external
+      const auditionBlob = await audition(
+        isExternal ? null : speaker.voice_id, 
+        text,
+        isExternal ? speaker.voice_id : null
+      )
+      const auditionUrl = URL.createObjectURL(auditionBlob)
 
       const name = (speaker.name || '') + ' - ' + text.slice(0, 10)
 

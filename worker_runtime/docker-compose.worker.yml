@@ -1,0 +1,44 @@
+# ──────────────────────────────────────────────────────────
+#  GPU Worker Runtime — Docker Compose (standalone)
+#  Run this on GPU VMs pointing to your control-plane URL.
+# ──────────────────────────────────────────────────────────
+
+services:
+  gpu-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vision-gpu-worker
+    restart: unless-stopped
+    environment:
+      # === REQUIRED ===
+      - CONTROL_PLANE_URL=http://host.docker.internal:8000
+      - WORKER_ID=worker-gpu-01
+      - WORKER_SHARED_SECRET=change-me-worker
+
+      # === Worker Capabilities ===
+      - WORKER_CAPABILITIES=synthesis
+      - WORKER_MAX_VRAM=24
+      # Optional: detailed GPU list (overrides WORKER_MAX_VRAM)
+      # - WORKER_GPUS_JSON=[{"id":0,"vram":24,"status":"idle"},{"id":1,"vram":24,"status":"idle"}]
+
+      # === Polling ===
+      - POLL_INTERVAL_SECONDS=5
+
+      # === Dry Run (set to true for testing without GPU) ===
+      - DRY_RUN=true
+
+      # === Logging ===
+      - LOG_LEVEL=INFO
+
+    # For GPU access (uncomment when running on a GPU VM):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

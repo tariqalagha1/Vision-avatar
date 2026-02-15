@@ -25,7 +25,7 @@ import { reactive, onUnmounted, watchEffect } from 'vue'
 import { SearchIcon } from 'tdesign-icons-vue-next'
 import PlayIcon from '@/assets/images/icons/icon-play.png'
 import PauseIcon from '@/assets/images/icons/icon-pause.png'
-import { modelPage } from '@/api'
+import { modelPage, elevenLabsVoices } from '@/api'
 import { MessagePlugin } from 'tdesign-vue-next'
 
 const select = defineModel({})
@@ -81,7 +81,23 @@ const action = {
         page: 1,
         pageSize: 100
       })
-      state.speakerList = result.list || []
+      const internalVoices = (result.list || []).map(v => ({ ...v, is_external: false }))
+      
+      let externalVoices = []
+      try {
+        const elResult = await elevenLabsVoices()
+        externalVoices = (elResult || []).map(v => ({
+          id: v.id,
+          name: v.name,
+          voice_id: v.id,
+          is_external: true,
+          audio_path: v.preview_url
+        })).filter(v => !state.search || v.name.toLowerCase().includes(state.search.toLowerCase()))
+      } catch (elErr) {
+        console.error('Failed to fetch ElevenLabs voices', elErr)
+      }
+
+      state.speakerList = [...internalVoices, ...externalVoices]
     } catch (err) {
       console.error('Failed to query speaker list', err)
       state.speakerList = []
